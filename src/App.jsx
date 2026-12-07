@@ -5,27 +5,43 @@ import Background from "./components/Background.jsx";
 import Landing from "./components/Landing.jsx";
 import AuthForm from "./components/AuthForm.jsx";
 import Dashboard from "./components/Dashboard.jsx";
+import AdminPanel from "./components/AdminPanel.jsx";
+
+// La sección activa se refleja en la URL (#admin) para poder abrir o recargar el panel directamente.
+const hashSection = () => (window.location.hash === "#admin" ? "admin" : "vault");
+const clearHash = () =>
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+const DENIED_MESSAGE =
+  "Acceso denegado: el Panel de Administración es solo para cuentas con rol de administrador.";
 
 /**
  * status:
  *   boot        -> preguntando al servidor si ya hay sesión
  *   guest       -> sin sesión (landing / login / registro)
  *   locked      -> la cookie de sesión sigue válida, pero la clave maestra no está en memoria
- *   vault       -> sesión + clave maestra en memoria: se puede cifrar y descifrar
+ *   vault       -> sesión + clave maestra en memoria (aquí viven la bóveda y, para admins, el Panel Admin)
  *   unsupported -> el navegador no ofrece Web Crypto (contexto no seguro)
  */
 export default function App() {
   const [status, setStatus] = useState("boot");
   const [view, setView] = useState("landing"); // landing | login | register
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(null); // { user: {..., role}, kdf_salt, kdf_iterations, csrf_token }
   const [masterKey, setMasterKey] = useState(null); // CryptoKey no extraíble, solo en memoria
   const [notice, setNotice] = useState("");
+  const [section, setSection] = useState(hashSection); // vault | admin
+  const [accessNotice, setAccessNotice] = useState("");
+
+  const isAdmin = session?.user?.role === "admin";
 
   const backToGuest = useCallback((message = "") => {
     setCsrf(null);
     setMasterKey(null);
     setSession(null);
     setNotice(message);
+    setAccessNotice("");
+    setSection("vault");
+    clearHash();
     setView(message ? "login" : "landing");
     setStatus("guest");
   }, []);
@@ -45,6 +61,30 @@ export default function App() {
       })
       .catch(() => setStatus("guest"));
   }, [backToGuest]);
+
+  // Mantener la sección sincronizada con la URL (botón atrás, o alguien escribiendo #admin).
+  useEffect(() => {
+    const onHash = () => setSection(hashSection());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Control de acceso en la interfaz: un usuario sin rol admin que intente abrir el panel
+  // es devuelto a su bóveda con un aviso. (La barrera real es el 403 del backend.)
+  useEffect(() => {
+    if (status === "vault" && section === "admin" && !isAdmin) {
+      clearHash();
+      setSection("vault");
+      setAccessNotice(DENIED_MESSAGE);
+    }
+  }, [status, section, isAdmin]);
+
+  const goSection = useCallback((next) => {
+    setAccessNotice("");
+    if (next === "admin") window.location.hash = "admin";
+    else clearHash();
+    setSection(next);
+  }, []);
 
   async function login(email, password) {
     const s = await api.login({ email, password });
@@ -71,6 +111,8 @@ export default function App() {
     backToGuest();
   }
 
+  const active = status === "vault" && isAdmin && section === "admin" ? "admin" : "vault";
+
   let screen;
   if (status === "boot") {
     screen = <div className="center"><span className="pulse" /></div>;
@@ -87,7 +129,24 @@ export default function App() {
       </div>
     );
   } else if (status === "vault") {
-    screen = <Dashboard user={session.user} cryptoKey={masterKey} onLogout={logout} />;
+    // La bóveda se queda montada (solo oculta) al abrir el Panel Admin: así no se pierden
+    // las notas ya descifradas y la clave maestra sigue en memoria sin volver a pedir contraseña.
+    screen = (
+      <>
+        <div hidden={active !== "vault"}>
+          <Dashboard
+            user={session.user}
+            cryptoKey={masterKey}
+            onLogout={logout}
+            isAdmin={isAdmin}
+            onSection={goSection}
+            notice={accessNotice}
+            onDismissNotice={() => setAccessNotice("")}
+          />
+        </div>
+        {active === "admin" && <AdminPanel user={session.user} onSection={goSection} onLogout={logout} />}
+      </>
+    );
   } else if (status === "locked") {
     screen = (
       <AuthForm

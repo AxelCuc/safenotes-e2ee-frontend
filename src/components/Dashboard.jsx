@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 import { decryptNote, encryptNote } from "../crypto.js";
+import TopBar from "./TopBar.jsx";
 
 const MAX_TITLE = 100;
 const MAX_BODY = 20000;
 const fmt = (iso) =>
   new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
 
-export default function Dashboard({ user, cryptoKey, onLogout }) {
+export default function Dashboard({ user, cryptoKey, onLogout, isAdmin = false, onSection, notice, onDismissNotice }) {
   const [notes, setNotes] = useState([]); // cada nota: datos del servidor + title/body ya descifrados
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -72,16 +73,13 @@ export default function Dashboard({ user, cryptoKey, onLogout }) {
 
   return (
     <div className="dash">
-      <header className="topbar">
-        <div className="brand">
-          <i className="dot" />
-          SafeNotes
-        </div>
-        <div className="topbar-right">
-          <span className="who-small">{user.display_name}</span>
-          <button className="btn ghost sm" onClick={onLogout}>Cerrar sesión</button>
-        </div>
-      </header>
+      <TopBar user={user} isAdmin={isAdmin} section="vault" onSection={onSection} onLogout={onLogout} />
+      {notice && (
+        <p className="warn dash-notice" role="alert">
+          <span>{notice}</span>
+          <button className="link" onClick={onDismissNotice}>Cerrar</button>
+        </p>
+      )}
 
       <div className={`vault ${paneOpen ? "has-pane" : ""}`}>
         <aside className="list">

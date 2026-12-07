@@ -27,7 +27,7 @@ async function request(method, path, body) {
     res = await fetch(`/api${path}`, {
       method,
       headers,
-      credentials: "same-origin",
+      credentials: "include",
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -65,4 +65,7 @@ export const api = {
   createNote: (sealed) => request("POST", "/notes", sealed),
   updateNote: (id, sealed) => request("PUT", `/notes/${id}`, sealed),
   deleteNote: (id) => request("DELETE", `/notes/${id}`),
+  // Panel de administración (solo GET: no requieren X-CSRF-Token; 401 sin sesión, 403 si el rol no es admin)
+  adminStats: (days = 14) => request("GET", `/admin/stats?days=${Number(days)}`),
+  adminUsers: (limit = 100, offset = 0) => request("GET", `/admin/users?limit=${Number(limit)}&offset=${Number(offset)}`),
 };
